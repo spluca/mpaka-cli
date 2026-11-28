@@ -97,24 +97,38 @@ The public acceptance script above validates release pointers, signatures,
 artifact hashes, installer downloads, and endpoint topology. It does not
 exercise the CLI against a tenant. Before calling a release distribution
 validated, run the following acceptance separately on native Linux, macOS, and
-Windows machines using a disposable test tenant:
+Windows machines. Start each run from a clean machine image or a fresh local
+user profile with no CLI binary, saved web session, API key, or prior mPaka
+environment. Use a newly provisioned internal test account and tenant for the
+run; an existing account with a fresh key does not validate first-time account
+onboarding. Keep account provisioning and credentials in the operator's
+approved internal process, since public registration is not assumed to be
+available:
 
-1. Start with a fresh temporary user profile and install from the public
-   channel using the platform installer shown in `docs/cli.md`. Check
-   `mpaka --version` against the version at `latest-v2`.
-2. Log in to the test tenant with `--password-stdin`, create a short-lived
-   execution API key, and pass it only through `MPAKA_API_KEY`.
-3. Create an environment from a pinned requirements file, retain its ID from
-   `environments create --json`, then run `environments wait <ID> --json` and
-   confirm the response is `ready`.
-4. Run a small Python file with `--environment <ID> --json`; confirm the JSON
-   reports a successful exit code and the expected stdout.
-5. Revoke the temporary API key and remove the temporary local profile. Keep
-   credentials and API-key output out of logs and artifacts.
+1. Install the currently published signed CLI from `cli.mpaka.dev` using the
+   platform instructions in `docs/cli.md`. Record the platform, architecture,
+   version, manifest signature result, and binary SHA-256. Check
+   `mpaka --version` against `latest-v2`.
+2. Log in to the new account with `--password-stdin`, create a short-lived
+   execution API key, and pass it only through `MPAKA_API_KEY`. Confirm
+   `whoami --json` identifies the intended new test account without retaining
+   credentials or personal data in campaign output.
+3. Create an environment from a file containing `requests==2.32.3`; retain the
+   environment ID from `environments create --json`, then run
+   `environments wait <ID> --json` and confirm the response is `ready`.
+4. Run a Python file that imports `requests` and prints its version with
+   `--environment <ID> --timeout-ms 10000 --memory-mb 256 --json`. Confirm the
+   JSON reports success and stdout `2.32.3`; retain the execution ID, terminal
+   status, exit code, and mode. The lab operator must correlate the ID to
+   Firecracker evidence when this is a lab acceptance run.
+5. Revoke the temporary API key, log out, and remove the temporary local
+   profile. Keep credentials and API-key output out of logs and artifacts.
 
-Record the release version and native OS for each run. A signed manifest or a
+Record each stage and its result, including onboarding, install, key creation,
+environment readiness, and the first execution. A signed manifest or a
 cross-compiled binary smoke check does not replace this tenant-backed native
-install and execution check.
+install and execution check. A missing new account, clean platform, or first
+execution leaves that platform's acceptance open.
 
 ## Key rotation
 
