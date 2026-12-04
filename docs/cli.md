@@ -135,6 +135,10 @@ mpaka environments list --page 2 --page-size 50
 mpaka environments get <ENVIRONMENT_ID>
 mpaka environments wait <ENVIRONMENT_ID> --wait-timeout-ms 60000
 mpaka run --file script.py --environment <ENVIRONMENT_ID>
+mpaka environments create --language node --package-json package.json --package-lock package-lock.json --json
+mpaka environments wait <ENVIRONMENT_ID> --wait-timeout-ms 60000
+mpaka run --language javascript --file script.mjs --environment <ENVIRONMENT_ID>
+mpaka run --language typescript --file script.mts --environment <ENVIRONMENT_ID>
 mpaka executions list
 mpaka executions list --page 2 --page-size 50 --status completed
 mpaka executions get <EXECUTION_ID>
