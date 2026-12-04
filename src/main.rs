@@ -139,8 +139,14 @@ struct ApiKeyIdArgs {
 
 #[derive(Debug, Args)]
 struct EnvironmentCreateArgs {
-    #[arg(long)]
-    requirements: PathBuf,
+    #[arg(long, default_value = "python", value_parser = ["python", "node"])]
+    language: String,
+    #[arg(long, required_if_eq("language", "python"))]
+    requirements: Option<PathBuf>,
+    #[arg(long, required_if_eq("language", "node"))]
+    package_json: Option<PathBuf>,
+    #[arg(long, required_if_eq("language", "node"))]
+    package_lock: Option<PathBuf>,
     #[arg(long)]
     idempotency_key: Option<String>,
     #[arg(long)]
@@ -206,6 +212,8 @@ struct AuthArgs {
 
 #[derive(Debug, Args)]
 struct RunArgs {
+    #[arg(long, default_value = "python", value_parser = ["python", "javascript", "typescript"])]
+    language: String,
     #[arg(long, conflicts_with = "stdin")]
     file: Option<PathBuf>,
     #[arg(long, conflicts_with = "file")]
@@ -399,7 +407,7 @@ async fn run_execution(client: &AuthClient, args: RunArgs) -> Result<(), CliErro
     let source = read_source(&args)?;
     let api_key = execution_api_key()?;
     let request = ExecutionRequest {
-        language: "python".into(),
+        language: args.language,
         code: source,
         timeout_ms: args.timeout_ms,
         memory_mb: args
@@ -568,18 +576,34 @@ async fn run_environments(
     let api_key = execution_api_key()?;
     match command {
         EnvironmentsCommand::Create(args) => {
-            let requirements = read_requirements(&args.requirements)?;
+            let body = match args.language.as_str() {
+                "python" => {
+                    let requirements = read_requirements(args.requirements.as_deref().ok_or(
+                        CliError::InvalidRunInput("Python environments require --requirements"),
+                    )?)?;
+                    serde_json::json!({"language":"python", "requirements":requirements})
+                }
+                "node" => {
+                    let package_json = read_json_file(args.package_json.as_deref().ok_or(
+                        CliError::InvalidRunInput("Node environments require --package-json"),
+                    )?)?;
+                    let package_lock = read_json_file(args.package_lock.as_deref().ok_or(
+                        CliError::InvalidRunInput("Node environments require --package-lock"),
+                    )?)?;
+                    serde_json::json!({"language":"node", "package_json":package_json, "package_lock":package_lock})
+                }
+                _ => {
+                    return Err(
+                        CliError::InvalidRunInput("unsupported environment language").into(),
+                    );
+                }
+            };
             let (key, generated) = resolve_idempotency_key(args.idempotency_key);
             if generated {
                 eprintln!("{}", generated_idempotency_key_notice(&key));
             }
             let value = client
-                .post_api_json(
-                    &api_key,
-                    "/v1/environments",
-                    &serde_json::json!({"requirements": requirements}),
-                    &key,
-                )
+                .post_api_json(&api_key, "/v1/environments", &body, &key)
                 .await?;
             print_api_value(value, args.json)?;
         }
@@ -700,6 +724,20 @@ fn environment_wait_timeout(
         },
         response,
     }
+}
+
+fn read_json_file(path: &std::path::Path) -> Result<serde_json::Value, CliError> {
+    let metadata =
+        fs::metadata(path).map_err(|_| CliError::InvalidRunInput("could not read JSON file"))?;
+    if metadata.len() > 1024 * 1024 {
+        return Err(CliError::InvalidRunInput(
+            "JSON file exceeds the 1 MiB limit",
+        ));
+    }
+    let bytes =
+        fs::read(path).map_err(|_| CliError::InvalidRunInput("could not read JSON file"))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|_| CliError::InvalidRunInput("file must contain valid JSON"))
 }
 
 fn read_requirements(path: &std::path::Path) -> Result<Vec<String>, CliError> {
@@ -1563,6 +1601,7 @@ mod tests {
         std::fs::write(&path, "print(1)\n").expect("write script");
         assert_eq!(
             read_source(&RunArgs {
+                language: "python".into(),
                 file: Some(path.clone()),
                 stdin: false,
                 timeout_ms: 3000,
