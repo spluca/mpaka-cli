@@ -593,9 +593,9 @@ async fn run_environments(
                     serde_json::json!({"language":"node", "package_json":package_json, "package_lock":package_lock})
                 }
                 _ => {
-                    return Err(
-                        CliError::InvalidRunInput("unsupported environment language").into(),
-                    );
+                    return Err(CliError::InvalidRunInput(
+                        "unsupported environment language",
+                    ));
                 }
             };
             let (key, generated) = resolve_idempotency_key(args.idempotency_key);
