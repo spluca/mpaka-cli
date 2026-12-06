@@ -13,6 +13,11 @@ grep -Fq 'github.event_name == '\''push'\''' "$workflow"
 grep -Fq 'github.ref_type == '\''tag'\''' "$workflow"
 grep -Fq 'mpaka-cli-releases' "$workflow"
 grep -Fq 'manifest.json.sig' "$workflow"
+grep -Fq 'scripts/cli-github-release.sh' "$workflow"
+grep -Fq 'publish-github-release:' "$workflow"
+grep -Fq 'contents: write' "$workflow"
+grep -Fq 'actions/upload-artifact@' "$workflow"
+grep -Fq 'steps.generate_release.outputs.release_dir' "$workflow"
 grep -Fq 'cli.mpaka.dev' "$workflow"
 grep -Fq '[self-hosted, Linux, X64, rustbox-cli]' "$workflow"
 grep -Fq 'cargo xwin build' "$workflow"
@@ -34,6 +39,15 @@ grep -Fq "trap 'rm -f \"\$work/signing-key.pem\"' EXIT" "$workflow"
 # A tag must never move latest-v2 backward, and never to a retired-key release.
 grep -Fq 'refusing to move latest-v2 backward' "$workflow"
 grep -Fq 'MINIMUM_ACTIVE_VERSION' "$workflow"
+
+# Verify the frozen compatibility bridge before any tag-triggered deployment or publication.
+preflight_line="$(grep -nF 'scripts/cli-release-preflight.sh' "$workflow" | cut -d: -f1)"
+deploy_line="$(grep -nF 'Deploy distribution Worker on production tags' "$workflow" | cut -d: -f1)"
+prefix_line="$(grep -nF 'Publish immutable release prefix' "$workflow" | cut -d: -f1)"
+test "$preflight_line" -lt "$deploy_line"
+test "$preflight_line" -lt "$prefix_line"
+publisher_line="$(grep -nF 'publish-github-release:' "$workflow" | cut -d: -f1)"
+test "$preflight_line" -lt "$publisher_line"
 
 # The v0.2.0 bridge is complete: no preparation path, bridge publisher, or helper remains.
 test ! -e "$root/.github/workflows/bridge-publish.yml"
