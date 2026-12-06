@@ -88,5 +88,5 @@
 
 - [x] **Step 1: Run `make workflow-test release-test` and require PASS, including the loopback fixtures.**
 - [x] **Step 2: Run `cargo fmt --all -- --check`, `cargo nextest run --locked`, and `cargo clippy --locked --all-targets -- -D warnings`.**
-- [ ] **Step 3: Run `git diff --check`, inspect the final diff for any mutation of active production pointers/installers, and commit the recovery workflow.**
-- [ ] **Step 4: Open a draft PR. Do not tag or dispatch the recovery workflow until the PR is merged and the `release` environment is confirmed to require reviewer approval.**
+- [x] **Step 3: Run `git diff --check`, inspect the final diff for any mutation of active production pointers/installers, and commit the recovery workflow.**
+- [x] **Step 4: Open a draft PR. Do not tag or dispatch the recovery workflow until the PR is merged and the `release` environment is confirmed to require reviewer approval.**
