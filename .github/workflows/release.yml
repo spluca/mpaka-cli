@@ -7,6 +7,7 @@ on:
       - main
     tags:
       - 'v*'
+      - '!v0.2.0-recovery-*'
 
 permissions:
   contents: read

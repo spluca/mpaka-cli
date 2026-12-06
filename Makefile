@@ -46,6 +46,11 @@ powershell-test:
 
 workflow-test:
 	bash scripts/cli-release-workflow-test.sh
+	bash scripts/cli-bridge-recovery-workflow-test.sh
+	bash -n scripts/cli-bridge-recovery-workflow-test.sh
+	bash scripts/cli-bridge-recovery-test.sh
+	bash -n scripts/cli-bridge-recovery.sh scripts/cli-bridge-recovery-test.sh
+	shellcheck scripts/cli-bridge-recovery.sh scripts/cli-bridge-recovery-test.sh scripts/cli-bridge-recovery-workflow-test.sh
 
 docs-test:
 	bash scripts/cli-docs-test.sh

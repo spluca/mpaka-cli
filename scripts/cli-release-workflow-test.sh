@@ -55,10 +55,11 @@ test ! -e "$root/.github/workflows/bridge-publish.yml"
 for retired in cli-bridge-publish.sh cli-bridge-publish-test.sh cli-bridge-run-metadata.sh cli-bridge-run-metadata-test.sh; do
   test ! -e "$root/scripts/$retired"
 done
-if grep -Eq 'workflow_dispatch|bridge_version|v0\.2\.0|prepared' "$workflow"; then
+if grep -Eq 'workflow_dispatch|bridge_version|prepared' "$workflow"; then
   printf 'release workflow still carries v0.2.0 bridge preparation\n' >&2
   exit 1
 fi
+grep -Fq -- "- '!v0.2.0-recovery-*'" "$workflow"
 
 # Releases advance only latest-v2; the legacy latest pointer stays on the v0.2.0 bridge.
 grep -Fq 'mpaka-cli-releases/latest-v2"' "$workflow"

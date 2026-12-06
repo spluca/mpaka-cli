@@ -1,0 +1,179 @@
+name: Restore mPaka CLI v0.2.0 compatibility bridge
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type the exact confirmation to restore only the v0.2.0 compatibility bridge
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-v020-bridge-recovery
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: '1'
+
+jobs:
+  build:
+    name: Build historical ${{ matrix.target }} binary
+    if: github.actor_id == '70755911' && startsWith(github.ref_name, 'v0.2.0-recovery-') && inputs.confirm == 'I understand this restores only the v0.2.0 compatibility bridge'
+    env:
+      EXPECTED_SOURCE_COMMIT: cc2e664fd026305565b7a9f64be5615ad22c31d9
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-unknown-linux-musl
+            cross: true
+          - target: armv7-unknown-linux-musleabihf
+            cross: true
+          - target: aarch64-unknown-linux-musl
+            cross: true
+          - target: x86_64-pc-windows-msvc
+            cross: false
+          - target: x86_64-apple-darwin
+            cross: false
+          - target: aarch64-apple-darwin
+            cross: false
+    runs-on: [self-hosted, Linux, X64, rustbox-cli]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: v0.2.0
+          path: source
+          persist-credentials: false
+      - name: Verify the immutable historical source revision
+        run: test "$(git -C source rev-parse HEAD)" = "$EXPECTED_SOURCE_COMMIT"
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        name: Set up Rust 1.99.1
+        with:
+          toolchain: 1.99.1
+          targets: ${{ matrix.target }}
+      - if: matrix.cross
+        name: Install cross 0.2.5
+        run: cargo install cross --version 0.2.5 --locked
+      - if: matrix.target == 'x86_64-pc-windows-msvc'
+        name: Install cargo-xwin 0.23.1
+        run: cargo install cargo-xwin --version 0.23.1 --locked
+      - if: startsWith(matrix.target, 'x86_64-apple-') || startsWith(matrix.target, 'aarch64-apple-')
+        name: Set up Zig 0.16.0
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: 0.16.0
+      - if: startsWith(matrix.target, 'x86_64-apple-') || startsWith(matrix.target, 'aarch64-apple-')
+        name: Install cargo-zigbuild 0.24.0
+        run: cargo install cargo-zigbuild --version 0.24.0 --locked
+      - if: matrix.target == 'x86_64-pc-windows-msvc'
+        name: Require Windows cross-linker
+        run: command -v clang
+      - name: Build from frozen v0.2.0 source
+        working-directory: source
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          USE_CROSS: ${{ matrix.cross }}
+        run: |
+          set -Eeuo pipefail
+          case "$TARGET" in
+            x86_64-unknown-linux-musl|armv7-unknown-linux-musleabihf|aarch64-unknown-linux-musl)
+              cross build --locked --release --target "$TARGET" --bin mpaka ;;
+            x86_64-pc-windows-msvc)
+              cargo xwin build --locked --release --target "$TARGET" --bin mpaka ;;
+            *-apple-darwin)
+              MACOSX_DEPLOYMENT_TARGET=13.0 cargo zigbuild --locked --release --target "$TARGET" --bin mpaka ;;
+            *) echo "unsupported target: $TARGET" >&2; exit 1 ;;
+          esac
+          if [[ "$TARGET" == *windows* ]]; then binary="target/$TARGET/release/mpaka.exe"; else binary="target/$TARGET/release/mpaka"; fi
+          test -s "$binary"
+          mkdir -p "$RUNNER_TEMP/mpaka-recovery"
+          cp "$binary" "$RUNNER_TEMP/mpaka-recovery/mpaka-$TARGET"
+          sha256sum "$RUNNER_TEMP/mpaka-recovery/mpaka-$TARGET"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cli-bridge-raw-${{ matrix.target }}
+          path: ${{ runner.temp }}/mpaka-recovery/mpaka-${{ matrix.target }}
+          if-no-files-found: error
+          retention-days: 7
+
+  verify-bundle:
+    name: Verify the reconstructed signed bundle
+    needs: build
+    if: github.actor_id == '70755911' && startsWith(github.ref_name, 'v0.2.0-recovery-') && inputs.confirm == 'I understand this restores only the v0.2.0 compatibility bridge'
+    runs-on: [self-hosted, Linux, X64, rustbox-cli]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: cli-bridge-raw-*
+          path: ${{ runner.temp }}/mpaka-bridge-raw
+          merge-multiple: true
+      - name: Repackage and verify against the frozen signature
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          root="$RUNNER_TEMP/mpaka-bridge-recovery"
+          mkdir -p "$root/input" "$root/release"
+          cp "$RUNNER_TEMP"/mpaka-bridge-raw/mpaka-* "$root/input/"
+          scripts/cli-release.sh package --version v0.2.0 --input-dir "$root/input" --output-dir "$root/release"
+          cp tests/fixtures/retired-key/manifest.json "$root/release/manifest.json"
+          cp tests/fixtures/retired-key/manifest.json.sig "$root/release/manifest.json.sig"
+          scripts/cli-bridge-recovery.sh verify --release-dir "$root/release"
+          (cd "$root/release" && sha256sum manifest.json manifest.json.sig mpaka-*) | tee "$RUNNER_TEMP/mpaka-bridge-recovery.sha256"
+          echo "release_dir=$root/release" >> "$GITHUB_OUTPUT"
+        id: verified
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cli-bridge-verified-v0.2.0
+          path: ${{ runner.temp }}/mpaka-bridge-recovery/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record verified bundle identity
+        run: cat "$RUNNER_TEMP/mpaka-bridge-recovery.sha256" >> "$GITHUB_STEP_SUMMARY"
+
+  restore:
+    name: Restore only the legacy compatibility bridge
+    needs: verify-bundle
+    if: github.actor_id == '70755911' && startsWith(github.ref_name, 'v0.2.0-recovery-') && inputs.confirm == 'I understand this restores only the v0.2.0 compatibility bridge'
+    runs-on: [self-hosted, Linux, X64, rustbox-cli]
+    environment: release
+    env:
+      R2_ENDPOINT: https://${{ vars.MPAKA_CLI_CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      CLI_PUBLIC_BASE_URL: https://cli.mpaka.dev
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cli-bridge-verified-v0.2.0
+          path: ${{ runner.temp }}/mpaka-bridge-verified
+      - name: Require R2 write tooling
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$R2_ENDPOINT" != "https://.r2.cloudflarestorage.com"
+          aws --version
+          aws s3api put-object --generate-cli-skeleton input | jq -e 'has("IfNoneMatch")'
+          command -v curl
+          command -v sha256sum
+      - name: Verify the bundle and restore the legacy bridge
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.MPAKA_CLI_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.MPAKA_CLI_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+        run: |
+          set -Eeuo pipefail
+          scripts/cli-bridge-recovery.sh restore \
+            --release-dir "$RUNNER_TEMP/mpaka-bridge-verified" \
+            --public-base-url "$CLI_PUBLIC_BASE_URL" \
+            --r2-endpoint "$R2_ENDPOINT" | tee -a "$GITHUB_STEP_SUMMARY"
