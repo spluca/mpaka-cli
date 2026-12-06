@@ -74,7 +74,11 @@ Add a recovery workflow in `spluca/mpaka-cli` with no automatic trigger. An
 authorized operator manually dispatches it from a dedicated recovery tag on
 the merged commit. The recovery tag uses a distinct `v0.2.0-recovery-*` pattern
 accepted by the existing release environment and explicitly excluded from the
-normal semver release workflow.
+normal semver release workflow. The R2 write job is gated by a required
+reviewer approval in that protected `release` environment. Do not dispatch the
+recovery until that approval rule is verified in GitHub settings; if the
+environment has no required reviewer, an administrator must configure it
+before use. The workflow restricts the actor to repository owner ID `70755911`.
 
 The build job checks out the recovery workflow source and separately checks
 out the immutable `v0.2.0` source tag. It builds all six historical targets
@@ -83,7 +87,8 @@ committed v0.2.0 manifest and signature, and verifies the whole bundle with
 `scripts/cli-release.sh verify`. This job has no Cloudflare credentials.
 
 Only after that succeeds does a second job enter the protected `release`
-environment. It snapshots and records the current `latest-v2`, verifies each
+environment and waits for reviewer approval before accessing Cloudflare
+credentials. It snapshots and records the current `latest-v2`, verifies each
 public bridge path, and uploads an object only when it is absent. If an object
 already exists, its bytes must match exactly or the workflow stops. It then
 downloads every public bridge object and compares it byte-for-byte with the
