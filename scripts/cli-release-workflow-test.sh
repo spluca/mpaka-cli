@@ -41,6 +41,7 @@ grep -Fq 'refusing to move latest-v2 backward' "$workflow"
 grep -Fq 'MINIMUM_ACTIVE_VERSION' "$workflow"
 
 # Verify the frozen compatibility bridge before any tag-triggered deployment or publication.
+grep -Fq 'run: bash scripts/cli-release-preflight.sh' "$workflow"
 preflight_line="$(grep -nF 'scripts/cli-release-preflight.sh' "$workflow" | cut -d: -f1)"
 deploy_line="$(grep -nF 'Deploy distribution Worker on production tags' "$workflow" | cut -d: -f1)"
 prefix_line="$(grep -nF 'Publish immutable release prefix' "$workflow" | cut -d: -f1)"

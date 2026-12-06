@@ -237,7 +237,7 @@ jobs:
           echo "MPAKA_RELEASE_MANIFEST_SHA256=$(awk '{print $1}' "$work/manifest.sha256")" >> "$GITHUB_ENV"
       - name: Verify the frozen compatibility bridge before publication
         if: github.event_name == 'push' && github.ref_type == 'tag'
-        run: scripts/cli-release-preflight.sh
+        run: bash scripts/cli-release-preflight.sh
       - name: Refuse release versions that would regress the active pointer
         if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
