@@ -30,8 +30,10 @@ fmt:
 
 release-test:
 	bash scripts/cli-release-test.sh
-	bash -n scripts/cli-release.sh scripts/cli-release-test.sh
-	shellcheck scripts/cli-release.sh scripts/cli-release-test.sh
+	python3 scripts/cli-release-preflight-test.py
+	bash scripts/cli-github-release-test.sh
+	bash -n scripts/cli-release.sh scripts/cli-release-test.sh scripts/cli-release-preflight.sh scripts/cli-github-release.sh scripts/cli-github-release-test.sh
+	shellcheck scripts/cli-release.sh scripts/cli-release-test.sh scripts/cli-release-preflight.sh scripts/cli-github-release.sh scripts/cli-github-release-test.sh
 
 installer-test:
 	bash scripts/installer-test.sh

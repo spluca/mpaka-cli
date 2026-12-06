@@ -179,6 +179,7 @@ jobs:
         with:
           node-version: 24
       - name: Generate and verify release
+        id: generate_release
         shell: bash
         env:
           CLI_RELEASE_SIGNING_KEY: ${{ github.event_name == 'push' && github.ref_type == 'tag' && secrets.MPAKA_CLI_RELEASE_SIGNING_KEY || '' }}
@@ -232,7 +233,11 @@ jobs:
           sha256sum "$work/release/manifest.json" | tee "$work/manifest.sha256"
           echo "MPAKA_RELEASE_VERSION=$version" >> "$GITHUB_ENV"
           echo "MPAKA_RELEASE_DIR=$work/release" >> "$GITHUB_ENV"
+          echo "release_dir=$work/release" >> "$GITHUB_OUTPUT"
           echo "MPAKA_RELEASE_MANIFEST_SHA256=$(awk '{print $1}' "$work/manifest.sha256")" >> "$GITHUB_ENV"
+      - name: Verify the frozen compatibility bridge before publication
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: scripts/cli-release-preflight.sh
       - name: Refuse release versions that would regress the active pointer
         if: github.event_name == 'push' && github.ref_type == 'tag'
         shell: bash
@@ -326,3 +331,31 @@ jobs:
             echo "- version: $MPAKA_RELEASE_VERSION"
             echo "- manifest SHA-256: $MPAKA_RELEASE_MANIFEST_SHA256"
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload verified GitHub Release assets
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cli-github-release-${{ github.ref_name }}
+          path: ${{ steps.generate_release.outputs.release_dir }}/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-github-release:
+    name: Publish GitHub Release mirror
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: cli-github-release-${{ github.ref_name }}
+          path: release-assets
+      - name: Create or reconcile GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/cli-github-release.sh "$GITHUB_REF_NAME" release-assets/*
