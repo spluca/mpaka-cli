@@ -163,3 +163,68 @@ and reject it:
 Freezing the old pointer is what lets a dormant client cross the rotation in
 two updates. Never repoint a frozen pointer at a release its clients cannot
 verify.
+
+## Restore the v0.2.0 compatibility bridge
+
+Use this procedure only after the recovery workflow change has merged to
+`main`. It reconstructs the six historical binaries from the exact `v0.2.0`
+source tag, verifies their deterministic archives against the committed signed
+manifest, and restores the version prefix and legacy pointer. It does not
+deploy the Worker or publish installers.
+The source checkout must resolve `v0.2.0` to commit
+`cc2e664fd026305565b7a9f64be5615ad22c31d9`; the workflow stops if the tag has
+moved.
+
+Before creating a recovery tag, an administrator must inspect the GitHub
+`release` environment settings and confirm that it is restricted to `v*` tags
+and requires approval from at least one named required reviewer. The workflow's
+`environment: release` declaration alone does not enforce reviewer approval.
+Stop if the environment has no required reviewer or if the repository owner
+cannot verify the setting. Do not rely on an administrator's ability to bypass
+the protection as approval.
+
+Configure these values only in the protected `release` environment:
+
+- Secret `MPAKA_CLI_R2_ACCESS_KEY_ID` and secret
+  `MPAKA_CLI_R2_SECRET_ACCESS_KEY`: an R2 S3 API key restricted to writing the
+  `mpaka-cli-releases` bucket. These are scoped S3 credentials, not the general
+  Cloudflare API token used by the normal release workflow.
+- Variable `MPAKA_CLI_CLOUDFLARE_ACCOUNT_ID`: the account ID used to form the
+  R2 endpoint.
+
+The operator then checks that the public `/latest` and all eight
+`/releases/v0.2.0/` objects are either absent or byte-identical to the signed
+fixture, records `/latest-v2`, and records the current `install` and
+`install.ps1` SHA-256 values. On the merged recovery-workflow commit, create an
+annotated tag matching `v0.2.0-recovery-*`, push only that tag, and use
+`workflow_dispatch` for that tag. Type this exact confirmation:
+
+```text
+I understand this restores only the v0.2.0 compatibility bridge
+```
+
+The recovery workflow is restricted to repository owner ID `70755911`. Its
+build and signature-verification jobs have no R2 credentials. The restore job
+waits at the protected `release` environment. Approve only after the build job
+has verified the original detached signature and all six archive names, sizes,
+and SHA-256 values. Retain the run URL, source tag commit, recovery tag commit,
+Rust/cross/cargo-xwin/Zig/cargo-zigbuild versions, and the bundle SHA-256 lines
+from the job summary as evidence.
+
+The restore uses atomic S3 `If-None-Match: *` writes for absent objects. An
+existing public object is accepted only when its downloaded bytes match the
+verified bundle; a conflicting or unexpectedly changed object stops the run.
+After all eight versioned objects have been downloaded and compared, the job
+sets `/latest` to `v0.2.0` only if it is absent (or already has that exact
+value). It verifies `/latest-v2` stayed on its initial value before and after
+the pointer operation. The workflow must never write `latest-v2`, `install`,
+or `install.ps1`.
+
+After a successful run, anonymously download and verify the manifest,
+signature, and six archives; verify `/latest = v0.2.0`, confirm `/latest-v2`
+matches its recorded value, and compare the installer hashes with the
+pre-recovery values. If any check fails, keep invitations closed and stop. Do
+not rerun a failed recovery automatically: inspect each public object and the
+run log first. A normal semver release may resume only after this recovery and
+the ordinary release preflight both pass. No Worker deployment is part of
+recovery.

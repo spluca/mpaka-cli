@@ -43,7 +43,17 @@ for snippet in \
   '`latest` remains fixed at `v0.2.0`' \
   '`latest-v2` is the active stable pointer' \
   'MPAKA_CLI_LEGACY_PUBLIC_KEY_FILE' \
-  'MPAKA_CLI_ACTIVE_PUBLIC_KEY_FILE'; do
+  'MPAKA_CLI_ACTIVE_PUBLIC_KEY_FILE' \
+  'v0.2.0-recovery-' \
+  'cc2e664fd026305565b7a9f64be5615ad22c31d9' \
+  'workflow_dispatch' \
+  'environment: release' \
+  'required reviewer' \
+  'If-None-Match: *' \
+  'MPAKA_CLI_R2_ACCESS_KEY_ID' \
+  'The workflow must never write' \
+  '`latest-v2`, `install`,' \
+  'or `install.ps1`'; do
   if ! grep -Fq -- "$snippet" "$release_file"; then
     printf 'missing release documentation snippet: %s\n' "$snippet" >&2
     exit 1
