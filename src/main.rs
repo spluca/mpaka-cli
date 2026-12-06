@@ -20,7 +20,7 @@ use std::{
 use update::UpdateRequest;
 use uuid::Uuid;
 
-const DEFAULT_TIMEOUT_MS: u64 = 3_000;
+const DEFAULT_TIMEOUT_MS: u64 = 10_000;
 const DEFAULT_MEMORY_MB: u64 = 128;
 const DEFAULT_MAX_POLL_ATTEMPTS: usize = 240;
 const MAX_CODE_BYTES: usize = 16 * 1024;
@@ -1211,6 +1211,15 @@ mod tests {
             exit_code: Some(1),
             mode: "mock_no_code_execution".into(),
         }
+    }
+
+    #[test]
+    fn run_timeout_defaults_to_the_api_execution_limit() {
+        let cli = Cli::try_parse_from(["mpaka", "run", "--stdin"]).unwrap();
+        let Command::Run(args) = cli.command else {
+            panic!("expected run command")
+        };
+        assert_eq!(args.timeout_ms, 10_000);
     }
 
     #[test]
