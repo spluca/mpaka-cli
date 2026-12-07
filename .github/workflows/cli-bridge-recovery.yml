@@ -72,6 +72,8 @@ jobs:
       - if: matrix.target == 'x86_64-pc-windows-msvc'
         name: Require Windows cross-linker
         run: command -v clang
+      - name: Add Cargo-installed tools to PATH
+        run: echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
       - name: Build from frozen v0.2.0 source
         working-directory: source
         shell: bash
